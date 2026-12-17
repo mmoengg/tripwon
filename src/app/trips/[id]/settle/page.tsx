@@ -1,4 +1,5 @@
 import { BackLink, PageTitle } from "@/components/page-header";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getExpenses, getMembers, getMyUserId, getPoolFunds, getSettlements, getTrip } from "@/lib/trips";
@@ -35,6 +36,7 @@ async function Settle({ id }: { id: string }) {
     separate ? getPoolFunds(id) : Promise.resolve([]),
   ]);
   const isOwner = trip.user_id === me;
+  const treasurer = trip.treasurer_id;
   const { people, transfers, skipped, excludedByLeft, poolExcluded, pool } = computeSettlement(
     expenses,
     records,
@@ -59,12 +61,18 @@ async function Settle({ id }: { id: string }) {
       <MemberAvatar name={nameOf(uid)} index={idx.get(uid) ?? 0} size={size} />
     );
   const estimated = expenses.filter((e) => e.rate_source === "trip").length;
+  // 정산에 들어간 지출이 하나도 없으면 '정산 끝!' 대신 안내
+  const nothingCounted = people.every((p) => p.paid === 0 && p.owed === 0);
+  // 내가 낄 송금: 내가 보내거나 받거나, 총무로서 공금을 건네거나 받는 것
+  const involvesMe = (t: { from: string; to: string }) =>
+    t.from === me || t.to === me || (me !== null && (t.from === POOL || t.to === POOL) && me === treasurer);
+  const myRole = (t: { from: string; to: string }) =>
+    t.from === me ? "내가 보낼 돈" : t.to === me ? "내가 받을 돈" : "총무인 내가 챙길 돈";
   const when = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
   // 사람 카드 순서: 멤버 순서, 그 뒤에 나간 동행자
   const sortedPeople = [...people].sort((a, b) => (idx.get(a.userId) ?? 99) - (idx.get(b.userId) ?? 99));
 
   // 공금 (가상 지갑): 총무는 현금을 들고 있는 사람일 뿐
-  const treasurer = trip.treasurer_id;
   const deposits = records.filter((r) => r.kind === "deposit");
   const settles = records.filter((r) => r.kind !== "deposit");
   const canRecordAnyDeposit = isOwner || me === treasurer;
@@ -217,7 +225,20 @@ async function Settle({ id }: { id: string }) {
           {/* 보낼 돈 */}
           <section className="flex flex-col gap-2">
             <h2 className="text-sm font-medium">보낼 돈</h2>
-            {transfers.length === 0 ? (
+            {estimated > 0 && !nothingCounted && (
+              <p className="rounded-[10px] border border-stamp bg-card px-3.5 py-2.5 text-[13px] leading-relaxed">
+                <b className="text-stamp-ink">아직 예상 금액이 섞여 있어요.</b> 신용카드 등 {estimated}건이 여행 기본 환율로 계산돼
+                있어서, 명세서 금액으로 고치면 보낼 돈이 바뀔 수 있어요.{" "}
+                <Link href={`/trips/${trip.id}`} className="font-medium text-accent-ink underline underline-offset-2">
+                  지출 목록에서 고치기
+                </Link>
+              </p>
+            )}
+            {transfers.length === 0 && nothingCounted ? (
+              <p className="rounded-[14px] border border-dashed border-chip p-5 text-center text-sm text-muted">
+                아직 정산할 지출이 없어요. 지출을 적으면 누가 누구에게 얼마를 보내면 되는지 계산해 드려요.
+              </p>
+            ) : transfers.length === 0 ? (
               <p className="rounded-[14px] bg-card p-5 text-center text-sm">
                 <span className="font-serif text-lg font-extrabold">정산 끝!</span>
                 <br />
@@ -225,16 +246,21 @@ async function Settle({ id }: { id: string }) {
               </p>
             ) : (
               <ul className="flex flex-col divide-y divide-line-soft rounded-[14px] bg-card">
-                {transfers.map((t) => {
+                {[...transfers.filter(involvesMe), ...transfers.filter((t) => !involvesMe(t))].map((t) => {
                   const withPool = t.from === POOL || t.to === POOL;
-                  const canMark = isOwner || me === t.from || me === t.to || (withPool && me === treasurer);
+                  const mine = involvesMe(t);
+                  const canMark = isOwner || mine;
                   return (
-                    <li key={`${t.from}-${t.to}`} className="flex items-center gap-3 px-4 py-3.5">
+                    <li
+                      key={`${t.from}-${t.to}`}
+                      className={`flex items-center gap-3 px-4 py-3.5 ${mine ? "rounded-[14px] bg-accent-soft" : ""}`}
+                    >
                       <span className="flex -space-x-1.5">
                         <Who uid={t.from} size={30} />
                         <Who uid={t.to} size={30} />
                       </span>
                       <div className="min-w-0 flex-1">
+                        {mine && <p className="text-xs font-semibold text-accent-ink">{myRole(t)}</p>}
                         <p className="truncate text-sm">
                           <b>{nameOf(t.from)}</b> → <b>{nameOf(t.to)}</b>
                         </p>
@@ -260,7 +286,6 @@ async function Settle({ id }: { id: string }) {
             )}
             <p className="text-xs text-muted">
               송금 횟수가 가장 적게 계산했어요. 일부만 보냈다면 송금 완료를 누르고 보낸 금액만 적어 주세요.
-              {estimated > 0 && ` 신용카드 예상 금액 ${estimated}건이 포함돼 있어서, 명세서 금액을 넣으면 정산액이 조금 바뀔 수 있어요.`}
               {skipped > 0 && ` 낸 사람이 없는 지출 ${skipped}건은 빠졌어요.`}
               {poolExcluded > 0 && ` 따로 관리하는 공금 지출 ${poolExcluded}건은 정산에 안 들어가요.`}
               {excludedByLeft > 0 && ` 나간 동행자가 낸 지출 ${excludedByLeft}건은 빠졌어요(나간 사람 몫은 남은 사람끼리 다시 나눠요).`}
