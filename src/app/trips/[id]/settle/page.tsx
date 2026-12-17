@@ -10,6 +10,8 @@ import { DepositForm } from "./deposit-form";
 import { PoolFundForm } from "./pool-fund-form";
 import { addPoolFund, deletePoolFund } from "../../pool-actions";
 import { SettleButton } from "./settle-button";
+import { SettleSheet } from "./settle-sheet";
+import { SettleToastHost } from "./settle-toast";
 
 export default function SettlePage({ params }: PageProps<"/trips/[id]/settle">) {
   return (
@@ -244,7 +246,12 @@ async function Settle({ id }: { id: string }) {
                         )}
                       </div>
                       {canMark && (
-                        <SettleButton label="송금 완료" action={markSettled.bind(null, trip.id, t.from, t.to, t.amount)} />
+                        <SettleSheet
+                          fromName={nameOf(t.from)}
+                          toName={nameOf(t.to)}
+                          amount={t.amount}
+                          action={markSettled.bind(null, trip.id, t.from, t.to)}
+                        />
                       )}
                     </li>
                   );
@@ -252,7 +259,7 @@ async function Settle({ id }: { id: string }) {
               </ul>
             )}
             <p className="text-xs text-muted">
-              송금 횟수가 가장 적게 계산했어요. 일부만 보냈다면 보낸 금액만큼 완료로 표시돼요.
+              송금 횟수가 가장 적게 계산했어요. 일부만 보냈다면 송금 완료를 누르고 보낸 금액만 적어 주세요.
               {estimated > 0 && ` 신용카드 예상 금액 ${estimated}건이 포함돼 있어서, 명세서 금액을 넣으면 정산액이 조금 바뀔 수 있어요.`}
               {skipped > 0 && ` 낸 사람이 없는 지출 ${skipped}건은 빠졌어요.`}
               {poolExcluded > 0 && ` 따로 관리하는 공금 지출 ${poolExcluded}건은 정산에 안 들어가요.`}
@@ -320,6 +327,7 @@ async function Settle({ id }: { id: string }) {
           )}
         </>
       )}
+      <SettleToastHost undo={undoSettlement.bind(null, trip.id)} />
     </>
   );
 }

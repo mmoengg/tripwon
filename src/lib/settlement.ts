@@ -137,3 +137,8 @@ export function computeSettlement(
   const people = balances.filter((p) => p.userId !== POOL);
   return { people, transfers, skipped, excludedByLeft, poolExcluded, pool: poolUsed ? pool : null };
 }
+
+// 지금 송금 목록에서 from → to로 보낼 남은 금액 (없으면 0)
+export function pendingAmount(transfers: Transfer[], from: string, to: string) {
+  return transfers.find((t) => t.from === from && t.to === to)?.amount ?? 0;
+}
