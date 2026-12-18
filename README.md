@@ -86,6 +86,8 @@ Supabase **SQL Editor**에서 아래 파일을 **순서대로 한 번씩** 실�
 ```bash
 npm run dev
 ```
+정산 계산 테스트는 `npm test`로 돌려요 (Node 22 이상, 따로 설치할 것 없음).
+
 > 서버 액션을 새로 추가한 뒤 `... is undefined` 같은 에러가 나면, 개발 서버를 끄고 `.next` 폴더를 지운 다음 다시 켜요.
 
 ## 배포 (Vercel)
